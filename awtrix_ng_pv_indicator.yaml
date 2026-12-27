@@ -1,0 +1,227 @@
+blueprint:
+  name: AWTRIX NG PV-Indikatoren
+  description: >
+    Steuert die drei Indikatoren einer AWTRIX-NG-Uhr nach PV-Überschuss und
+    Netzbezug. Indicator 1: großer Überschuss, Indicator 2: mittlerer
+    Überschuss, Indicator 3: Netzbezug (rot) bzw. kein Überschuss (orange).
+  domain: automation
+  input:
+    sensoren:
+      name: Sensoren und Uhr
+      icon: mdi:flash
+      collapsed: false
+      input:
+        supplied_entity:
+          name: Einspeisung (Leistung ins Netz, W)
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: power
+        absorbed_entity:
+          name: Netzbezug (Leistung aus dem Netz, W)
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: power
+        mqtt_prefix:
+          name: MQTT-Präfix der Uhr
+          default: awtrixNG
+          selector:
+            text:
+        fade_ms:
+          name: Fade-Intervall (ms, 0 = kein Fade)
+          default: 1100
+          selector:
+            number:
+              min: 0
+              max: 5000
+              step: 100
+              mode: box
+        blink_ms:
+          name: Blink-Intervall (ms, 0 = kein Blinken)
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 5000
+              step: 100
+              mode: box
+    schwellen:
+      name: Schwellwerte (Watt)
+      icon: mdi:ray-vertex
+      collapsed: false
+      input:
+        i1_min:
+          name: Indicator 1 an, wenn Einspeisung über
+          default: 2000
+          selector:
+            number:
+              min: 0
+              max: 20000
+              mode: box
+        i2_min:
+          name: Indicator 2 an, wenn Einspeisung über
+          default: 500
+          selector:
+            number:
+              min: 0
+              max: 20000
+              mode: box
+        i2_max:
+          name: Indicator 2 an bis einschließlich
+          description: Standard gleich Schwelle von Indicator 1, damit keine Lücke entsteht
+          default: 2000
+          selector:
+            number:
+              min: 0
+              max: 20000
+              mode: box
+        i3_grid_min:
+          name: Indicator 3 rot, wenn Netzbezug über
+          default: 500
+          selector:
+            number:
+              min: 0
+              max: 20000
+              mode: box
+        i3_low_max:
+          name: Indicator 3 orange, wenn Einspeisung unter
+          default: 300
+          selector:
+            number:
+              min: 0
+              max: 20000
+              mode: box
+    farben:
+      name: Farben
+      icon: mdi:palette
+      collapsed: true
+      input:
+        c1:
+          name: Farbe Indicator 1 (großer Überschuss)
+          default: [251, 243, 9]
+          selector:
+            color_rgb:
+        c2:
+          name: Farbe Indicator 2 (mittlerer Überschuss)
+          default: [152, 42, 188]
+          selector:
+            color_rgb:
+        c3_grid:
+          name: Farbe Indicator 3 bei Netzbezug
+          default: [251, 45, 9]
+          selector:
+            color_rgb:
+        c3_low:
+          name: Farbe Indicator 3 bei keinem Überschuss
+          default: [255, 64, 21]
+          selector:
+            color_rgb:
+
+mode: queued
+max: 10
+max_exceeded: silent
+
+trigger:
+  - platform: state
+    entity_id:
+      - !input supplied_entity
+      - !input absorbed_entity
+    not_to:
+      - unavailable
+      - unknown
+  - platform: homeassistant
+    event: start
+
+condition:
+  - condition: template
+    value_template: >
+      {{ states(sup_e) | is_number and states(abs_e) | is_number }}
+
+variables:
+  sup_e: !input supplied_entity
+  abs_e: !input absorbed_entity
+  prefix: !input mqtt_prefix
+  fade_ms: !input fade_ms
+  blink_ms: !input blink_ms
+  i1_min: !input i1_min
+  i2_min: !input i2_min
+  i2_max: !input i2_max
+  grid_min: !input i3_grid_min
+  low_max: !input i3_low_max
+  c1: !input c1
+  c2: !input c2
+  c3_grid: !input c3_grid
+  c3_low: !input c3_low
+  is_start: "{{ trigger.platform == 'homeassistant' }}"
+  sup: "{{ states(sup_e) | float(0) }}"
+  abz: "{{ states(abs_e) | float(0) }}"
+  sup_old: >
+    {% if trigger.platform == 'state' and trigger.entity_id == sup_e
+          and trigger.from_state is not none %}
+      {{ trigger.from_state.state | float(0) }}
+    {% else %}{{ sup }}{% endif %}
+  abz_old: >
+    {% if trigger.platform == 'state' and trigger.entity_id == abs_e
+          and trigger.from_state is not none %}
+      {{ trigger.from_state.state | float(0) }}
+    {% else %}{{ abz }}{% endif %}
+  i1_new: "{{ sup | float(0) > i1_min | float(0) }}"
+  i1_old: "{{ sup_old | float(0) > i1_min | float(0) }}"
+  i2_new: "{{ i2_min | float(0) < sup | float(0) <= i2_max | float(0) }}"
+  i2_old: "{{ i2_min | float(0) < sup_old | float(0) <= i2_max | float(0) }}"
+  i3_new: >
+    {{ 'grid' if abz | float(0) > grid_min | float(0)
+       else ('low' if sup | float(0) < low_max | float(0) else 'off') }}
+  i3_old: >
+    {{ 'grid' if abz_old | float(0) > grid_min | float(0)
+       else ('low' if sup_old | float(0) < low_max | float(0) else 'off') }}
+  hex1: "{{ '#%02X%02X%02X' | format(c1[0], c1[1], c1[2]) }}"
+  hex2: "{{ '#%02X%02X%02X' | format(c2[0], c2[1], c2[2]) }}"
+  hex3g: "{{ '#%02X%02X%02X' | format(c3_grid[0], c3_grid[1], c3_grid[2]) }}"
+  hex3l: "{{ '#%02X%02X%02X' | format(c3_low[0], c3_low[1], c3_low[2]) }}"
+
+action:
+  - if:
+      - condition: template
+        value_template: "{{ is_start or i1_new != i1_old }}"
+    then:
+      - action: mqtt.publish
+        data:
+          topic: "{{ prefix }}/cmd/indicators/1"
+          qos: 0
+          retain: false
+          payload: >-
+            {{ ({'color': hex1, 'fadeMs': fade_ms | int(0), 'blinkMs': blink_ms | int(0)}
+                if i1_new else {}) | to_json }}
+
+  - if:
+      - condition: template
+        value_template: "{{ is_start or i2_new != i2_old }}"
+    then:
+      - action: mqtt.publish
+        data:
+          topic: "{{ prefix }}/cmd/indicators/2"
+          qos: 0
+          retain: false
+          payload: >-
+            {{ ({'color': hex2, 'fadeMs': fade_ms | int(0), 'blinkMs': blink_ms | int(0)}
+                if i2_new else {}) | to_json }}
+
+  - if:
+      - condition: template
+        value_template: "{{ is_start or i3_new != i3_old }}"
+    then:
+      - action: mqtt.publish
+        data:
+          topic: "{{ prefix }}/cmd/indicators/3"
+          qos: 0
+          retain: false
+          payload: >-
+            {% if i3_new == 'grid' %}
+              {{ {'color': hex3g, 'fadeMs': fade_ms | int(0), 'blinkMs': blink_ms | int(0)} | to_json }}
+            {% elif i3_new == 'low' %}
+              {{ {'color': hex3l, 'fadeMs': fade_ms | int(0), 'blinkMs': blink_ms | int(0)} | to_json }}
+            {% else %}{}{% endif %}
