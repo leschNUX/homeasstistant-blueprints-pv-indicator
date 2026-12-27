@@ -1,6 +1,6 @@
 # AWTRIX NG PV-Indikatoren – Home Assistant Blueprint
 
-[![Blueprint in Home Assistant öffnen](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDEIN_USER%2FDEIN_REPO%2Fblob%2Fmain%2Fawtrix_ng_pv_indicator.yaml)
+[![Blueprint in Home Assistant öffnen](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FleschNUX%2Fhomeasstistant-blueprints-pv-indicator%2Fblob%2Fmain%2Fawtrix_ng_pv_indicator.yaml)
 
 Blueprint, der die drei Indikatoren einer **AWTRIX-NG**-Uhr (zum Beispiel Ulanzi TC001) abhängig von PV-Überschuss und Netzbezug steuert. Er sendet direkt per MQTT und braucht kein Hilfsskript wie `script.awtrix_indicator`.
 
