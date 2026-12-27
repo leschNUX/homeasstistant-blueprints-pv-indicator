@@ -48,6 +48,17 @@ blueprint:
               max: 5000
               step: 100
               mode: box
+        sync_minutes:
+          name: Abgleich alle … Minuten (0 = aus)
+          description: >
+            Sendet den aktuellen Zustand regelmäßig erneut, zum Beispiel nach
+            einem Neustart der Uhr oder wenn sich ein Sensorwert nicht ändert.
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 60
+              mode: box
     schwellen:
       name: Schwellwerte (Watt)
       icon: mdi:ray-vertex
@@ -134,11 +145,8 @@ trigger:
       - unknown
   - platform: homeassistant
     event: start
-
-condition:
-  - condition: template
-    value_template: >
-      {{ states(sup_e) | is_number and states(abs_e) | is_number }}
+  - platform: time_pattern
+    minutes: "/1"
 
 variables:
   sup_e: !input supplied_entity
@@ -146,6 +154,7 @@ variables:
   prefix: !input mqtt_prefix
   fade_ms: !input fade_ms
   blink_ms: !input blink_ms
+  sync_minutes: !input sync_minutes
   i1_min: !input i1_min
   i2_min: !input i2_min
   i2_max: !input i2_max
@@ -155,7 +164,7 @@ variables:
   c2: !input c2
   c3_grid: !input c3_grid
   c3_low: !input c3_low
-  is_start: "{{ trigger.platform == 'homeassistant' }}"
+  force: "{{ trigger.platform in ['homeassistant', 'time_pattern', none] }}"
   sup: "{{ states(sup_e) | float(0) }}"
   abz: "{{ states(abs_e) | float(0) }}"
   sup_old: >
@@ -183,10 +192,18 @@ variables:
   hex3g: "{{ '#%02X%02X%02X' | format(c3_grid[0], c3_grid[1], c3_grid[2]) }}"
   hex3l: "{{ '#%02X%02X%02X' | format(c3_low[0], c3_low[1], c3_low[2]) }}"
 
+condition:
+  - condition: template
+    value_template: >
+      {{ states(sup_e) | is_number and states(abs_e) | is_number and
+         (trigger.platform != 'time_pattern' or
+          (sync_minutes | int(0) > 0 and
+           now().minute % (sync_minutes | int(1)) == 0)) }}
+
 action:
   - if:
       - condition: template
-        value_template: "{{ is_start or i1_new != i1_old }}"
+        value_template: "{{ force or i1_new != i1_old }}"
     then:
       - action: mqtt.publish
         data:
@@ -199,7 +216,7 @@ action:
 
   - if:
       - condition: template
-        value_template: "{{ is_start or i2_new != i2_old }}"
+        value_template: "{{ force or i2_new != i2_old }}"
     then:
       - action: mqtt.publish
         data:
@@ -212,7 +229,7 @@ action:
 
   - if:
       - condition: template
-        value_template: "{{ is_start or i3_new != i3_old }}"
+        value_template: "{{ force or i3_new != i3_old }}"
     then:
       - action: mqtt.publish
         data:
